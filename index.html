@@ -394,10 +394,16 @@
             <p id="lightboxNote" class="text-sm text-slate-300 mt-3 leading-relaxed">
               The sky turned pink right when we sat down by the water.
             </p>
-            <button id="editNoteBtn" class="mt-3 inline-flex items-center gap-1.5 text-xs text-pink-300 hover:text-pink-200 transition">
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-              <span>Edit caption / date</span>
-            </button>
+            <div class="mt-3 flex items-center gap-2 flex-wrap">
+              <button id="suggestCaptionBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-pink-500/15 hover:bg-pink-500/25 border border-pink-400/25 text-xs font-medium text-pink-200 transition">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                <span>Suggest Caption</span>
+              </button>
+              <button id="editNoteBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 hover:text-white transition">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                <span>Edit caption / date</span>
+              </button>
+            </div>
           </div>
 
           <!-- Inline Edit Form -->
@@ -574,6 +580,78 @@
       thumb: DEMO_SRCS[p.srcKey],
       full: DEMO_SRCS[p.srcKey]
     }));
+
+    // Curated aesthetic memory titles & captions (replaces ugly IMG_xxxx filenames automatically)
+    const CUTE_CAPTIONS = [
+      { title: "My Favorite View", note: "No matter where we go, you are still the best part of the frame.", mood: "warm" },
+      { title: "Core Memory Unlocked", note: "One of those moments I wish I could pause and replay forever.", mood: "bright" },
+      { title: "Little Bit of Magic", note: "Some days just feel softer when you are right next to me.", mood: "warm" },
+      { title: "Us Against the World", note: "Just us, good vibes, and zero worries about the clock.", mood: "bright" },
+      { title: "Still Smiling at This", note: "Every time I see this photo, it feels like that day all over again.", mood: "warm" },
+      { title: "Best Part of My Day", note: "Simple, unplanned, and somehow my favorite memory.", mood: "bright" },
+      { title: "Golden Kind of Day", note: "Warm light, warm laughs, and the best company.", mood: "warm" },
+      { title: "Where Time Slowed Down", note: "Didn't want this evening to end even for a second.", mood: "night" },
+      { title: "Pure Happiness", note: "Caught in a moment that didn't even need a filter.", mood: "bright" },
+      { title: "Forever Favorite", note: "Out of a thousand pictures, this one always hits different.", mood: "warm" },
+      { title: "Softest Moment", note: "Peace looks a lot like sitting right beside you.", mood: "night" },
+      { title: "Just You & Me", note: "My favorite place has never been a location—it's always you.", mood: "warm" },
+      { title: "Sweetest Escape", note: "Away from all the noise, just our own little universe.", mood: "night" },
+      { title: "Stolen Smile", note: "This smile right here is worth everything.", mood: "bright" },
+      { title: "Tu Aur Main", note: "Kuch pal bina kisi wajah ke sabse zyada khaas ban jaate hain.", mood: "warm" },
+      { title: "Sukoon Wala Pal", note: "Bas aise hi saath rehna—simple, real, aur bilkul apna.", mood: "night" },
+      { title: "Chhoti Si Khushi", note: "Badi baaton se zyada, yeh chhote moments yaad rehte hain.", mood: "bright" },
+      { title: "Dil Ke Paas", note: "Har baar yeh photo dekh kar chehre pe apne aap smile aa jaati hai.", mood: "warm" },
+      { title: "Late Night Vibes", note: "Dheemi roshni, lambi baatein, aur hum dono.", mood: "night" },
+      { title: "Perfectly Imperfect", note: "Candid, thoda messy, aur bilkul hamari tarah real.", mood: "bright" },
+      { title: "Always My Safe Space", note: "With you, even an ordinary day turns into a memory.", mood: "warm" },
+      { title: "Little Starlight", note: "Quiet skies, loud laughs, and a night I'll never forget.", mood: "night" },
+      { title: "My Happy Place", note: "Right here, right now—nothing else needed.", mood: "bright" },
+      { title: "Written in Gold", note: "A tiny snapshot of why I feel so lucky every day.", mood: "warm" }
+    ];
+
+    function isRawFilename(name) {
+      if (!name) return true;
+      const trimmed = name.trim();
+      if (trimmed.length <= 2) return true;
+      return /^(IMG|DSC|PXL|VID|MVIMG|DCIM|WA|WhatsApp|Snapchat|Screenshot|Photo|Picture|InShot|B612|FB_IMG|SAVE|20\d{6}|\d{4}[-_]\d{2}|[0-9a-f]{8,})/i.test(trimmed)
+        || /^[\d_\-\s()]+$/.test(trimmed);
+    }
+
+    function hashString(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) {
+        h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+      }
+      return Math.abs(h);
+    }
+
+    function pickCuteMemory(seedKey, fallbackIdx) {
+      const idx = (hashString(String(seedKey)) + fallbackIdx) % CUTE_CAPTIONS.length;
+      return CUTE_CAPTIONS[idx];
+    }
+
+    // Detects approximate visual mood (warm / night / bright) when pixels are readable
+    function detectPhotoMood(imgEl) {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 24;
+        c.height = 24;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(imgEl, 0, 0, 24, 24);
+        const d = ctx.getImageData(0, 0, 24, 24).data;
+        let r = 0, g = 0, b = 0, count = d.length / 4;
+        for (let i = 0; i < d.length; i += 4) {
+          r += d[i]; g += d[i + 1]; b += d[i + 2];
+        }
+        r /= count; g /= count; b /= count;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 85) return "night";
+        if (r > b + 22) return "warm";
+        return "bright";
+      } catch (e) {
+        return null; // Cross-origin image: fall back to full pool
+      }
+    }
 
     let favorites = new Set(["m1", "m2", "m4", "m6"]);
     let currentFilter = "all";
@@ -844,12 +922,14 @@
       imageFiles.forEach((file) => {
         const objUrl = URL.createObjectURL(file);
         const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ");
+        const localId = "local_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+        const autoMem = pickCuteMemory(localId, added);
         photos.unshift({
-          id: "local_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-          title: cleanName || "New Memory",
+          id: localId,
+          title: isRawFilename(cleanName) ? autoMem.title : cleanName,
           date: todayStr,
           tag: "dates",
-          note: "Added directly from your device.",
+          note: autoMem.note,
           thumb: objUrl,
           full: objUrl,
           pos: "50% 50%",
@@ -962,6 +1042,24 @@
       renderWall();
     });
 
+    // Smart Mood-Aware Caption Suggester
+    document.getElementById("suggestCaptionBtn").addEventListener("click", () => {
+      const photo = getFilteredPhotos()[lightboxIdx];
+      if (!photo) return;
+      const mood = detectPhotoMood(lightboxImg);
+      const pool = mood
+        ? CUTE_CAPTIONS.filter((c) => c.mood === mood && c.title !== photo.title)
+        : CUTE_CAPTIONS.filter((c) => c.title !== photo.title);
+      const list = pool.length > 0 ? pool : CUTE_CAPTIONS;
+      const pick = list[Math.floor(Math.random() * list.length)];
+      photo.title = pick.title;
+      photo.note = pick.note;
+      persistState();
+      updateLightboxUI();
+      renderWall();
+      showToast(mood ? `New ${mood}-vibe caption applied ✨` : "New caption suggested ✨");
+    });
+
     // Caption Editing
     document.getElementById("editNoteBtn").addEventListener("click", () => {
       const photo = getFilteredPhotos()[lightboxIdx];
@@ -1060,12 +1158,14 @@
         photos = data.map((item, idx) => {
           const pid = item.id || "drive_" + idx;
           const override = savedNotes[pid] || {};
+          const autoMem = pickCuteMemory(pid, idx);
+          const cleanDriveTitle = isRawFilename(item.title) ? autoMem.title : item.title;
           return {
             id: pid,
-            title: override.title || item.title || "Memory " + (idx + 1),
+            title: override.title || cleanDriveTitle,
             date: override.date || item.date || "",
             tag: item.tag || "trips",
-            note: override.note || item.note || "",
+            note: override.note || item.note || autoMem.note,
             thumb: item.thumb || item.full,
             full: item.full || item.thumb,
             pos: "50% 50%",
