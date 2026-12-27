@@ -264,6 +264,32 @@
       outline-offset: -8px;
       background-color: rgba(244, 114, 182, 0.06);
     }
+
+    /* Wrong passcode shake */
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-8px); }
+      40%, 80% { transform: translateX(8px); }
+    }
+    .shake-anim {
+      animation: shakeX 0.36s ease;
+    }
+
+    /* Ambient floating sparkles/hearts */
+    @keyframes ambientDrift {
+      0% { transform: translateY(105vh) scale(0.75) rotate(0deg); opacity: 0; }
+      12% { opacity: 0.88; }
+      85% { opacity: 0.65; }
+      100% { transform: translateY(-12vh) scale(1.2) rotate(28deg); opacity: 0; }
+    }
+    .ambient-particle {
+      position: fixed;
+      top: 0;
+      pointer-events: none;
+      z-index: 35;
+      filter: drop-shadow(0 0 8px rgba(244, 114, 182, 0.55));
+      animation: ambientDrift linear infinite;
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-pink-500/30 selection:text-pink-100">
@@ -305,7 +331,17 @@
           <span>Connect Drive</span>
         </button>
 
-        <button id="lockPreviewBtn" title="Preview Secret Date Lock Screen" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 transition">
+        <button id="musicToggleBtn" title="Play Soft Ambient Melody" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 transition">
+          <i data-lucide="music" class="w-3.5 h-3.5 text-pink-300"></i>
+          <span id="musicLabel">Music</span>
+        </button>
+
+        <button id="vibeToggleBtn" title="Toggle Floating Hearts & Sparkles" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 hover:bg-white/15 text-pink-300 border border-white/10 transition">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span id="vibeLabel">Sparkles</span>
+        </button>
+
+        <button id="lockPreviewBtn" title="Lock Wall / Change Passcode" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 transition">
           <i data-lucide="lock" class="w-3.5 h-3.5"></i>
         </button>
       </div>
@@ -322,8 +358,12 @@
         <button data-filter="evenings" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Evenings</button>
       </div>
 
-      <!-- Layout Switcher + Zoom Control -->
-      <div class="flex items-center gap-3 flex-wrap">
+      <!-- Search + Layout Switcher + Zoom Control -->
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="relative">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="searchInput" type="text" placeholder="Search memories..." class="pl-8 pr-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-pink-400/60 w-36 sm:w-44 transition" />
+        </div>
         <div class="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-3 py-1">
           <span class="text-slate-400 text-[11px]">Hover Zoom</span>
           <input id="zoomSlider" type="range" min="1.25" max="2.35" step="0.05" value="1.85" class="w-20 h-1 cursor-pointer" />
@@ -419,15 +459,19 @@
         </div>
 
         <!-- Bottom Action Row -->
-        <div class="flex items-center justify-between pt-3 border-t border-white/10">
-          <button id="lightboxFavBtn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-pink-500/15 border border-white/10 text-xs font-medium text-slate-200 transition">
+        <div class="flex items-center justify-between gap-2 pt-3 border-t border-white/10">
+          <button id="lightboxFavBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-pink-500/15 border border-white/10 text-xs font-medium text-slate-200 transition">
             <i data-lucide="heart" class="w-4 h-4"></i>
             <span id="lightboxFavText">Favorite</span>
           </button>
 
-          <button id="slideshowBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-slate-200 transition">
+          <button id="slideshowBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-medium text-slate-200 transition">
             <i data-lucide="play" class="w-3.5 h-3.5"></i>
             <span id="slideshowText">Slideshow</span>
+          </button>
+
+          <button id="deletePhotoBtn" title="Remove photo from wall" class="inline-flex items-center justify-center p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 border border-rose-400/20 text-rose-300 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
           </button>
         </div>
       </div>
@@ -464,6 +508,12 @@
         <p id="driveStatusMsg" class="text-[11px] text-slate-400 mt-2">
           Demo photos are currently shown. Paste your Apps Script URL above to load your real folder.
         </p>
+        <div id="restoreHiddenWrap" class="hidden mt-3 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+          <span id="hiddenCountText" class="text-[11px] text-slate-300">0 photos removed from wall</span>
+          <button id="restoreHiddenBtn" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/15 text-[11px] font-medium text-pink-200 transition">
+            Restore All
+          </button>
+        </div>
       </div>
 
       <!-- Step 2: Ready-to-copy Apps Script -->
@@ -510,25 +560,64 @@
     </div>
   </div>
 
-  <!-- Cute Secret Date Lock Overlay -->
-  <div id="lockScreen" class="modal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#09070f]/95 backdrop-blur-2xl">
-    <div class="modal-card w-full max-w-sm bg-[#161224] border border-white/15 rounded-3xl p-6 text-center shadow-2xl">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-pink-500 to-rose-400 flex items-center justify-center mb-3 shadow-lg shadow-pink-500/25">
-        <i data-lucide="heart-handshake" class="w-6 h-6 text-white"></i>
+  <!-- Delete Confirmation Pop-Up Modal -->
+  <div id="deleteConfirmModal" class="modal-backdrop fixed inset-0 z-[65] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="modal-card w-full max-w-sm bg-[#171226] border border-rose-400/25 rounded-3xl p-6 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto rounded-2xl overflow-hidden border border-white/15 mb-3 shadow-lg">
+        <img id="deletePreviewImg" src="" alt="Preview" class="w-full h-full object-cover" />
       </div>
-      <h2 class="serif-title text-xl font-semibold text-white">Our Secret Place</h2>
-      <p class="text-xs text-slate-400 mt-1">Enter our 4-digit special date (default: <span class="text-pink-300 font-mono" id="hintCodeText">1402</span>)</p>
-
-      <input id="passcodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="••••" class="mt-5 w-40 mx-auto block text-center tracking-[0.6em] text-xl font-bold py-2.5 rounded-2xl bg-black/40 border border-white/15 text-white focus:outline-none focus:border-pink-400" />
-      <p id="lockErrorMsg" class="text-xs text-rose-400 mt-2 h-4"></p>
-
-      <div class="mt-3 flex items-center justify-center gap-2">
-        <button id="unlockBtn" class="px-5 py-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-xs font-semibold text-white transition">
-          Unlock Wall
+      <h3 class="serif-title text-lg font-semibold text-white">Remove this memory?</h3>
+      <p id="deletePreviewTitle" class="text-xs text-pink-200/90 mt-1 font-medium"></p>
+      <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+        This removes the photo from your web wall immediately. Your original file in Google Drive stays safe, and you can restore it anytime from Connect Drive.
+      </p>
+      <div class="mt-5 flex items-center justify-center gap-2.5">
+        <button id="cancelDeleteBtn" class="flex-1 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-xs font-medium text-slate-200 transition">
+          Cancel
+        </button>
+        <button id="confirmDeleteBtn" class="flex-1 px-4 py-2 rounded-full bg-rose-500 hover:bg-rose-400 text-xs font-semibold text-white shadow-lg shadow-rose-500/25 transition">
+          Yes, Remove
         </button>
       </div>
     </div>
   </div>
+
+  <!-- Startup Secret Date Passcode Lock Overlay -->
+  <div id="lockScreen" class="modal-backdrop open fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[#09070f]/98 backdrop-blur-2xl">
+    <div id="lockCard" class="modal-card w-full max-w-sm bg-[#161224] border border-white/15 rounded-3xl p-6 text-center shadow-2xl">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-pink-500 to-rose-400 flex items-center justify-center mb-3 shadow-lg shadow-pink-500/25">
+        <i data-lucide="heart-handshake" class="w-6 h-6 text-white"></i>
+      </div>
+      <h2 class="serif-title text-xl font-semibold text-white">Our Secret Place</h2>
+      <p id="lockSubtitle" class="text-xs text-slate-400 mt-1">Enter our 4-digit passcode to open the wall</p>
+
+      <input id="passcodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="••••" class="mt-5 w-44 mx-auto block text-center tracking-[0.6em] text-xl font-bold py-2.5 rounded-2xl bg-black/40 border border-white/15 text-white focus:outline-none focus:border-pink-400" />
+      <p id="lockErrorMsg" class="text-xs text-rose-400 mt-2 h-4"></p>
+
+      <div class="mt-2 flex items-center justify-center gap-2">
+        <button id="unlockBtn" class="px-6 py-2 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-xs font-semibold text-white shadow-md shadow-pink-500/20 transition">
+          Unlock Wall
+        </button>
+      </div>
+
+      <!-- Change Passcode Toggle -->
+      <div class="mt-4 pt-3 border-t border-white/10">
+        <button id="toggleChangeCodeBtn" class="text-[11px] text-slate-400 hover:text-pink-300 transition">
+          Change 4-digit passcode
+        </button>
+        <div id="changeCodeBox" class="hidden mt-3 space-y-2 text-left">
+          <input id="oldCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="Current code (default 1402)" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
+          <input id="newCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="New 4-digit code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
+          <button id="saveNewCodeBtn" class="w-full py-1.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/30 text-xs font-medium text-pink-200 transition">
+            Save New Passcode
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ambient Floating Particles Container -->
+  <div id="ambientParticlesLayer" class="pointer-events-none fixed inset-0 z-[35] overflow-hidden"></div>
 
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-[#1d1730]/95 border border-pink-400/30 text-xs font-medium text-pink-100 shadow-xl opacity-0 pointer-events-none transition-all duration-300 translate-y-3">
@@ -659,16 +748,25 @@
     let lightboxIdx = -1;
     let slideshowTimer = null;
     let passcode = "1402";
+    let hiddenIds = new Set();
+    let searchQuery = "";
+    let pendingDeleteId = null;
 
-    // Load persisted favorites & custom edits safely
+    let customNotes = {};
+
+    // Load persisted favorites & explicitly user-edited captions safely
     try {
       const savedFavs = localStorage.getItem("memory_wall_favs");
       if (savedFavs) favorites = new Set(JSON.parse(savedFavs));
-      const savedNotes = localStorage.getItem("memory_wall_notes");
-      if (savedNotes) {
-        const map = JSON.parse(savedNotes);
-        photos = photos.map((p) => (map[p.id] ? { ...p, ...map[p.id] } : p));
+      const savedCustom = localStorage.getItem("memory_wall_custom_notes_v2");
+      if (savedCustom) {
+        customNotes = JSON.parse(savedCustom);
+        photos = photos.map((p) => (customNotes[p.id] ? { ...p, ...customNotes[p.id] } : p));
       }
+      const savedHidden = localStorage.getItem("memory_wall_hidden_ids");
+      if (savedHidden) hiddenIds = new Set(JSON.parse(savedHidden));
+      const savedCode = localStorage.getItem("memory_wall_passcode");
+      if (savedCode && /^\d{4}$/.test(savedCode)) passcode = savedCode;
     } catch (e) {
       // Safe fallback when storage is restricted
     }
@@ -676,14 +774,13 @@
     function persistState() {
       try {
         localStorage.setItem("memory_wall_favs", JSON.stringify(Array.from(favorites)));
-        const noteMap = {};
-        photos.forEach((p) => {
-          noteMap[p.id] = { title: p.title, date: p.date, note: p.note };
-        });
-        localStorage.setItem("memory_wall_notes", JSON.stringify(noteMap));
+        localStorage.setItem("memory_wall_custom_notes_v2", JSON.stringify(customNotes));
+        localStorage.setItem("memory_wall_hidden_ids", JSON.stringify(Array.from(hiddenIds)));
+        localStorage.setItem("memory_wall_passcode", passcode);
       } catch (e) {
         // Ignore storage errors
       }
+      updateHiddenCounterUI();
     }
 
     // DOM References
@@ -745,9 +842,33 @@
     }
 
     function getFilteredPhotos() {
-      if (currentFilter === "all") return photos;
-      if (currentFilter === "favorites") return photos.filter((p) => favorites.has(p.id));
-      return photos.filter((p) => p.tag === currentFilter);
+      let list = photos.filter((p) => !hiddenIds.has(p.id));
+      if (currentFilter === "favorites") {
+        list = list.filter((p) => favorites.has(p.id));
+      } else if (currentFilter !== "all") {
+        list = list.filter((p) => p.tag === currentFilter);
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = list.filter((p) =>
+          (p.title || "").toLowerCase().includes(q) ||
+          (p.note || "").toLowerCase().includes(q) ||
+          (p.date || "").toLowerCase().includes(q)
+        );
+      }
+      return list;
+    }
+
+    function updateHiddenCounterUI() {
+      const wrap = document.getElementById("restoreHiddenWrap");
+      const txt = document.getElementById("hiddenCountText");
+      if (!wrap || !txt) return;
+      if (hiddenIds.size > 0) {
+        wrap.classList.remove("hidden");
+        txt.textContent = `${hiddenIds.size} photo${hiddenIds.size > 1 ? "s" : ""} removed from wall`;
+      } else {
+        wrap.classList.add("hidden");
+      }
     }
 
     // Deterministic gentle Polaroid tilt per tile
@@ -1054,6 +1175,7 @@
       const pick = list[Math.floor(Math.random() * list.length)];
       photo.title = pick.title;
       photo.note = pick.note;
+      customNotes[photo.id] = { title: photo.title, date: photo.date, note: photo.note };
       persistState();
       updateLightboxUI();
       renderWall();
@@ -1082,6 +1204,7 @@
       photo.title = editTitleInput.value.trim() || photo.title;
       photo.date = editDateInput.value.trim() || photo.date;
       photo.note = editNoteInput.value.trim();
+      customNotes[photo.id] = { title: photo.title, date: photo.date, note: photo.note };
       persistState();
       updateLightboxUI();
       renderWall();
@@ -1152,20 +1275,16 @@
           showToast("Drive connected ✅ (Folder is empty — showing demo wall)");
           return;
         }
-        const savedNotes = (() => {
-          try { return JSON.parse(localStorage.getItem("memory_wall_notes") || "{}"); } catch (e) { return {}; }
-        })();
         photos = data.map((item, idx) => {
           const pid = item.id || "drive_" + idx;
-          const override = savedNotes[pid] || {};
+          const override = customNotes[pid] || {};
           const autoMem = pickCuteMemory(pid, idx);
-          const cleanDriveTitle = isRawFilename(item.title) ? autoMem.title : item.title;
           return {
             id: pid,
-            title: override.title || cleanDriveTitle,
+            title: override.title || autoMem.title,
             date: override.date || item.date || "",
             tag: item.tag || "trips",
-            note: override.note || item.note || autoMem.note,
+            note: override.note || autoMem.note,
             thumb: item.thumb || item.full,
             full: item.full || item.thumb,
             pos: "50% 50%",
@@ -1191,30 +1310,238 @@
       loadDrivePhotos(driveUrlInput.value.trim(), false);
     });
 
-    // Secret Date Lock Screen Preview
-    document.getElementById("lockPreviewBtn").addEventListener("click", () => {
+    // Live Search Input
+    const searchInput = document.getElementById("searchInput");
+    searchInput.addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      renderWall();
+    });
+
+    // Delete Photo with Confirmation Pop-Up
+    const deleteConfirmModal = document.getElementById("deleteConfirmModal");
+    const deletePreviewImg = document.getElementById("deletePreviewImg");
+    const deletePreviewTitle = document.getElementById("deletePreviewTitle");
+
+    document.getElementById("deletePhotoBtn").addEventListener("click", () => {
+      const photo = getFilteredPhotos()[lightboxIdx];
+      if (!photo) return;
+      pendingDeleteId = photo.id;
+      deletePreviewImg.src = photo.thumb || photo.full;
+      deletePreviewTitle.textContent = photo.title;
+      stopSlideshow();
+      deleteConfirmModal.classList.add("open");
+    });
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      deleteConfirmModal.classList.remove("open");
+    }
+
+    document.getElementById("cancelDeleteBtn").addEventListener("click", closeDeleteModal);
+    deleteConfirmModal.addEventListener("click", (e) => {
+      if (e.target === deleteConfirmModal) closeDeleteModal();
+    });
+
+    document.getElementById("confirmDeleteBtn").addEventListener("click", () => {
+      if (!pendingDeleteId) return;
+      hiddenIds.add(pendingDeleteId);
+      favorites.delete(pendingDeleteId);
+      persistState();
+      closeDeleteModal();
+      closeLightbox();
+      renderWall();
+      showToast("Photo removed from wall (restore anytime in Connect Drive)");
+    });
+
+    document.getElementById("restoreHiddenBtn").addEventListener("click", () => {
+      hiddenIds.clear();
+      persistState();
+      renderWall();
+      showToast("All removed photos restored ✨");
+    });
+
+    // Soft Synthesized Romantic Music-Box Melody (Web Audio API — zero external audio files)
+    let audioCtx = null;
+    let musicInterval = null;
+    let isMusicPlaying = false;
+    const musicToggleBtn = document.getElementById("musicToggleBtn");
+    const musicLabel = document.getElementById("musicLabel");
+
+    function playSoftNote(freq, duration = 1.9, gainPeak = 0.045) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.05);
+    }
+
+    function toggleAmbientMusic() {
+      if (isMusicPlaying) {
+        clearInterval(musicInterval);
+        musicInterval = null;
+        isMusicPlaying = false;
+        musicLabel.textContent = "Music";
+        musicToggleBtn.classList.remove("bg-pink-500/20", "border-pink-400/40", "text-pink-200");
+        showToast("Music paused");
+        return;
+      }
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        // Warm romantic arpeggio notes (Fmaj7 -> Cmaj7 -> Dm7 -> Am7)
+        const melody = [
+          349.23, 440.00, 523.25, 659.25,
+          261.63, 329.63, 392.00, 493.88,
+          293.66, 349.23, 440.00, 523.25,
+          220.00, 261.63, 329.63, 392.00
+        ];
+        let step = 0;
+        playSoftNote(melody[step++ % melody.length]);
+        musicInterval = setInterval(() => {
+          playSoftNote(melody[step % melody.length], 2.0, 0.04);
+          if (step % 4 === 0) {
+            playSoftNote(melody[step % melody.length] / 2, 2.8, 0.025);
+          }
+          step++;
+        }, 720);
+
+        isMusicPlaying = true;
+        musicLabel.textContent = "Playing";
+        musicToggleBtn.classList.add("bg-pink-500/20", "border-pink-400/40", "text-pink-200");
+        showToast("Playing soft melody 🎵");
+      } catch (e) {
+        showToast("Audio unavailable in this browser");
+      }
+    }
+    musicToggleBtn.addEventListener("click", toggleAmbientMusic);
+
+    // Ambient Floating Hearts & Sparkles Toggle
+    const ambientLayer = document.getElementById("ambientParticlesLayer");
+    const vibeToggleBtn = document.getElementById("vibeToggleBtn");
+    let vibeEnabled = false;
+
+    function toggleAmbientVibe() {
+      vibeEnabled = !vibeEnabled;
+      ambientLayer.innerHTML = "";
+      vibeToggleBtn.classList.toggle("bg-pink-500/25", vibeEnabled);
+      vibeToggleBtn.classList.toggle("border-pink-400/40", vibeEnabled);
+      const vibeLabelEl = document.getElementById("vibeLabel");
+      if (vibeLabelEl) vibeLabelEl.textContent = vibeEnabled ? "Sparkles On" : "Sparkles";
+      if (!vibeEnabled) {
+        showToast("Floating sparkles off");
+        return;
+      }
+      const icons = ["✨", "🩷", "🌸", "💫", "🤍"];
+      for (let i = 0; i < 24; i++) {
+        const span = document.createElement("span");
+        span.className = "ambient-particle";
+        span.textContent = icons[i % icons.length];
+        span.style.left = (2 + Math.random() * 94) + "vw";
+        span.style.fontSize = (14 + Math.random() * 12) + "px";
+        const dur = 8 + Math.random() * 9;
+        span.style.animationDuration = dur + "s";
+        span.style.animationDelay = (-Math.random() * dur) + "s";
+        ambientLayer.appendChild(span);
+      }
+      showToast("Dreamy sparkles on ✨");
+    }
+    vibeToggleBtn.addEventListener("click", toggleAmbientVibe);
+
+    // Startup Secret Date Passcode Lock + Custom Passcode Setter
+    const lockCard = document.getElementById("lockCard");
+    const changeCodeBox = document.getElementById("changeCodeBox");
+    const oldCodeInput = document.getElementById("oldCodeInput");
+    const newCodeInput = document.getElementById("newCodeInput");
+
+    function openLockScreen() {
       passcodeInput.value = "";
       lockErrorMsg.textContent = "";
+      changeCodeBox.classList.add("hidden");
       lockScreen.classList.add("open");
+      document.body.style.overflow = "hidden";
       setTimeout(() => passcodeInput.focus(), 180);
+    }
+
+    document.getElementById("lockPreviewBtn").addEventListener("click", () => {
+      try { sessionStorage.removeItem("memory_wall_unlocked"); } catch (e) {}
+      openLockScreen();
     });
 
     function tryUnlock() {
-      if (passcodeInput.value.trim() === passcode) {
+      const val = passcodeInput.value.trim();
+      if (val === passcode) {
         lockScreen.classList.remove("open");
+        document.body.style.overflow = "";
+        try { sessionStorage.setItem("memory_wall_unlocked", "1"); } catch (e) {}
         showToast("Welcome back ❤️");
       } else {
-        lockErrorMsg.textContent = "Wrong date! Try " + passcode;
+        lockErrorMsg.textContent = "Wrong passcode! Try again (default: 1402)";
         passcodeInput.value = "";
+        lockCard.classList.remove("shake-anim");
+        void lockCard.offsetWidth;
+        lockCard.classList.add("shake-anim");
       }
     }
 
     document.getElementById("unlockBtn").addEventListener("click", tryUnlock);
+    passcodeInput.addEventListener("input", () => {
+      if (passcodeInput.value.trim().length === 4 && passcodeInput.value.trim() === passcode) {
+        tryUnlock();
+      }
+    });
     passcodeInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") tryUnlock();
     });
 
+    document.getElementById("toggleChangeCodeBtn").addEventListener("click", () => {
+      changeCodeBox.classList.toggle("hidden");
+      lockErrorMsg.textContent = "";
+    });
+
+    document.getElementById("saveNewCodeBtn").addEventListener("click", () => {
+      const oldVal = oldCodeInput.value.trim();
+      const newVal = newCodeInput.value.trim();
+      if (oldVal !== passcode) {
+        lockErrorMsg.textContent = "Current passcode doesn't match";
+        return;
+      }
+      if (!/^\d{4}$/.test(newVal)) {
+        lockErrorMsg.textContent = "New passcode must be 4 digits";
+        return;
+      }
+      passcode = newVal;
+      persistState();
+      oldCodeInput.value = "";
+      newCodeInput.value = "";
+      changeCodeBox.classList.add("hidden");
+      lockErrorMsg.textContent = "";
+      showToast("Passcode updated 🔒");
+    });
+
+    // Check if already unlocked in this session
+    let alreadyUnlocked = false;
+    try {
+      alreadyUnlocked = sessionStorage.getItem("memory_wall_unlocked") === "1";
+    } catch (e) {}
+    if (alreadyUnlocked) {
+      lockScreen.classList.remove("open");
+    } else {
+      document.body.style.overflow = "hidden";
+      setTimeout(() => passcodeInput.focus(), 200);
+    }
+
     // Initial Render + Auto-Sync Linked Google Drive Folder
+    updateHiddenCounterUI();
     renderWall();
     loadDrivePhotos(DEFAULT_DRIVE_URL, true);
   </script>
