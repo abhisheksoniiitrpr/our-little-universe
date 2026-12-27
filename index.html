@@ -324,7 +324,7 @@
           <i data-lucide="image-plus" class="w-3.5 h-3.5 text-amber-300"></i>
           <span>Add Photos</span>
         </label>
-        <input id="localUploadInput" type="file" accept="image/*" multiple class="hidden" />
+        <input id="localUploadInput" type="file" accept="image/*,video/*" multiple class="hidden" />
 
         <button id="openDriveBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-white shadow-md shadow-pink-500/20 transition">
           <i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>
@@ -353,6 +353,7 @@
       <div id="filterBar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <button data-filter="all" class="filter-pill px-3 py-1 rounded-full font-medium bg-white text-slate-950 transition">All</button>
         <button data-filter="favorites" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Favorites ❤️</button>
+        <button data-filter="videos" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Videos 🎬</button>
         <button data-filter="trips" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Trips</button>
         <button data-filter="dates" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Dates</button>
         <button data-filter="evenings" class="filter-pill px-3 py-1 rounded-full font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition">Evenings</button>
@@ -410,6 +411,8 @@
       <!-- Image Stage -->
       <div class="relative flex-1 bg-black/60 flex items-center justify-center min-h-[280px] sm:min-h-[420px] overflow-hidden">
         <img id="lightboxImg" src="" alt="Memory" class="max-h-[75vh] md:max-h-[84vh] w-full object-contain transition-all duration-300" />
+        <iframe id="lightboxVideoFrame" src="" allow="autoplay; fullscreen" allowfullscreen class="hidden w-full h-[65vh] md:h-[78vh] border-0 bg-black"></iframe>
+        <video id="lightboxLocalVideo" controls playsinline class="hidden max-h-[75vh] md:max-h-[84vh] w-full bg-black"></video>
 
         <!-- Prev / Next Buttons -->
         <button id="prevPhotoBtn" aria-label="Previous photo" class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 text-white flex items-center justify-center border border-white/15 transition">
@@ -551,14 +554,19 @@ function doGet() {
 
   while (files.hasNext()) {
     const file = files.next();
-    if (!file.isTrashed() &amp;&amp; file.getMimeType().indexOf('image/') === 0) {
+    const mime = file.getMimeType();
+    const isImage = mime.indexOf('image/') === 0;
+    const isVideo = mime.indexOf('video/') === 0;
+    if (!file.isTrashed() &amp;&amp; (isImage || isVideo)) {
       const id = file.getId();
       photos.push({
         id: id,
+        isVideo: isVideo,
         title: file.getName().replace(/\.[^/.]+$/, ''),
         date: Utilities.formatDate(file.getDateCreated(), 'Asia/Kolkata', 'dd MMM yyyy'),
         thumb: 'https://drive.google.com/thumbnail?id=' + id + '&amp;sz=w400',
         full: 'https://drive.google.com/thumbnail?id=' + id + '&amp;sz=w1600',
+        videoUrl: isVideo ? ('https://drive.google.com/file/d/' + id + '/preview') : '',
         tag: 'trips',
         note: ''
       });
@@ -841,6 +849,8 @@ function doPost(e) {
     // Lightbox elements
     const lightboxModal = document.getElementById("lightboxModal");
     const lightboxImg = document.getElementById("lightboxImg");
+    const lightboxVideoFrame = document.getElementById("lightboxVideoFrame");
+    const lightboxLocalVideo = document.getElementById("lightboxLocalVideo");
     const lightboxTitle = document.getElementById("lightboxTitle");
     const lightboxDate = document.getElementById("lightboxDate");
     const lightboxNote = document.getElementById("lightboxNote");
@@ -892,6 +902,8 @@ function doPost(e) {
       let list = photos.filter((p) => !hiddenIds.has(p.id));
       if (currentFilter === "favorites") {
         list = list.filter((p) => favorites.has(p.id));
+      } else if (currentFilter === "videos") {
+        list = list.filter((p) => p.isVideo);
       } else if (currentFilter !== "all") {
         list = list.filter((p) => p.tag === currentFilter);
       }
@@ -954,13 +966,16 @@ function doPost(e) {
 
         tile.innerHTML = `
           <div class="photo-tile-inner">
-            <img
+            ${photo.isVideo && !photo.videoUrl
+              ? `<video src="${photo.thumb}" muted playsinline preload="metadata" class="w-full h-full object-cover" ${masonryAspect}></video>`
+              : `<img
               src="${photo.thumb}"
               alt="${photo.title.replace(/"/g, '&quot;')}"
               loading="lazy"
               ${masonryAspect}
               style="object-position: ${photo.pos || '50% 50%'}; filter: ${photo.tone || 'none'};"
-            />
+            />`}
+            ${photo.isVideo ? '<div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-9 h-9 rounded-full bg-black/55 backdrop-blur-sm border border-white/30 flex items-center justify-center text-white text-sm pl-0.5 shadow-lg">▶</div></div>' : ''}
             <div class="tile-overlay">
               <div class="flex items-end justify-between gap-1">
                 <div class="min-w-0">
@@ -1027,8 +1042,24 @@ function doPost(e) {
       if (lightboxIdx < 0 || lightboxIdx >= list.length) return;
       const photo = list[lightboxIdx];
 
-      lightboxImg.src = photo.full || photo.thumb;
-      lightboxImg.style.filter = photo.tone || "none";
+      lightboxVideoFrame.src = "";
+      lightboxLocalVideo.pause();
+      lightboxLocalVideo.src = "";
+      lightboxImg.classList.add("hidden");
+      lightboxVideoFrame.classList.add("hidden");
+      lightboxLocalVideo.classList.add("hidden");
+
+      if (photo.isVideo && photo.videoUrl) {
+        lightboxVideoFrame.src = photo.videoUrl;
+        lightboxVideoFrame.classList.remove("hidden");
+      } else if (photo.isVideo && photo.full) {
+        lightboxLocalVideo.src = photo.full;
+        lightboxLocalVideo.classList.remove("hidden");
+      } else {
+        lightboxImg.src = photo.full || photo.thumb;
+        lightboxImg.style.filter = photo.tone || "none";
+        lightboxImg.classList.remove("hidden");
+      }
       lightboxTitle.textContent = photo.title;
       lightboxDate.textContent = photo.date || "Special Moment";
       lightboxNote.textContent = photo.note || "Tap 'Edit caption / date' to add your memory note here.";
@@ -1047,6 +1078,9 @@ function doPost(e) {
 
     function closeLightbox() {
       stopSlideshow();
+      lightboxVideoFrame.src = "";
+      lightboxLocalVideo.pause();
+      lightboxLocalVideo.src = "";
       lightboxModal.classList.remove("open");
       document.body.style.overflow = "";
     }
@@ -1079,9 +1113,9 @@ function doPost(e) {
 
     // Add Local Uploaded Photos
     function handleLocalFiles(fileList) {
-      const imageFiles = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+      const imageFiles = Array.from(fileList).filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
       if (imageFiles.length === 0) {
-        showToast("Please select image files (JPG, PNG, WEBP)");
+        showToast("Please select image or video files");
         return;
       }
       let added = 0;
@@ -1098,6 +1132,8 @@ function doPost(e) {
           date: todayStr,
           tag: "dates",
           note: autoMem.note,
+          isVideo: file.type.startsWith("video/"),
+          videoUrl: "",
           thumb: objUrl,
           full: objUrl,
           pos: "50% 50%",
@@ -1340,6 +1376,8 @@ function doPost(e) {
             date: override.date || item.date || "",
             tag: item.tag || "trips",
             note: override.note || autoMem.note,
+            isVideo: Boolean(item.isVideo),
+            videoUrl: item.videoUrl || "",
             thumb: item.thumb || item.full,
             full: item.full || item.thumb,
             pos: "50% 50%",
