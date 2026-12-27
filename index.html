@@ -531,15 +531,27 @@
           <li>Click <strong>Deploy → New Deployment → Web App</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>) and paste the URL above.</li>
         </ol>
 
-        <pre id="appsScriptCode" class="text-[11px] leading-relaxed bg-black/50 border border-white/10 rounded-xl p-3.5 text-emerald-200 overflow-x-auto font-mono">function doGet() {
-  const FOLDER_ID = '1JbzENNg77n49u_8YvoJrzFGbLZ45MloX';
+        <pre id="appsScriptCode" class="text-[11px] leading-relaxed bg-black/50 border border-white/10 rounded-xl p-3.5 text-emerald-200 overflow-x-auto font-mono">const FOLDER_ID = '1JbzENNg77n49u_8YvoJrzFGbLZ45MloX';
+const DEFAULT_PASSCODE = '2007';
+
+function getStoredPasscode() {
+  return PropertiesService.getScriptProperties().getProperty('PASSCODE') || DEFAULT_PASSCODE;
+}
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
   const folder = DriveApp.getFolderById(FOLDER_ID);
   const files = folder.getFiles();
   const photos = [];
 
   while (files.hasNext()) {
     const file = files.next();
-    if (file.getMimeType().indexOf('image/') === 0) {
+    if (!file.isTrashed() &amp;&amp; file.getMimeType().indexOf('image/') === 0) {
       const id = file.getId();
       photos.push({
         id: id,
@@ -552,9 +564,44 @@
       });
     }
   }
-  return ContentService
-    .createTextOutput(JSON.stringify(photos))
-    .setMimeType(ContentService.MimeType.JSON);
+  return jsonOut({ passcode: getStoredPasscode(), photos: photos });
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse(e.postData.contents || '{}');
+    const currentCode = getStoredPasscode();
+
+    if (body.action === 'change_passcode') {
+      if (String(body.oldCode) !== currentCode) {
+        return jsonOut({ ok: false, error: 'Current passcode does not match' });
+      }
+      if (!/^\d{4}$/.test(String(body.newCode || ''))) {
+        return jsonOut({ ok: false, error: 'New passcode must be 4 digits' });
+      }
+      PropertiesService.getScriptProperties().setProperty('PASSCODE', String(body.newCode));
+      return jsonOut({ ok: true, passcode: String(body.newCode) });
+    }
+
+    if (body.action === 'trash_photo') {
+      if (String(body.passcode) !== currentCode) {
+        return jsonOut({ ok: false, error: 'Invalid passcode' });
+      }
+      const file = DriveApp.getFileById(String(body.fileId));
+      const parents = file.getParents();
+      let inFolder = false;
+      while (parents.hasNext()) {
+        if (parents.next().getId() === FOLDER_ID) { inFolder = true; break; }
+      }
+      if (!inFolder) return jsonOut({ ok: false, error: 'File not in linked folder' });
+      file.setTrashed(true);
+      return jsonOut({ ok: true });
+    }
+
+    return jsonOut({ ok: false, error: 'Unknown action' });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  }
 }</pre>
       </div>
     </div>
@@ -569,7 +616,7 @@
       <h3 class="serif-title text-lg font-semibold text-white">Remove this memory?</h3>
       <p id="deletePreviewTitle" class="text-xs text-pink-200/90 mt-1 font-medium"></p>
       <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
-        This removes the photo from your web wall immediately. Your original file in Google Drive stays safe, and you can restore it anytime from Connect Drive.
+        This moves the photo to your Google Drive Trash (recoverable for 30 days) and removes it across all devices.
       </p>
       <div class="mt-5 flex items-center justify-center gap-2.5">
         <button id="cancelDeleteBtn" class="flex-1 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-xs font-medium text-slate-200 transition">
@@ -606,7 +653,7 @@
           Change 4-digit passcode
         </button>
         <div id="changeCodeBox" class="hidden mt-3 space-y-2 text-left">
-          <input id="oldCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="Current code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
+          <input id="oldCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="Current 4-digit code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
           <input id="newCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="New 4-digit code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
           <button id="saveNewCodeBtn" class="w-full py-1.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/30 text-xs font-medium text-pink-200 transition">
             Save New Passcode
@@ -765,7 +812,7 @@
       }
       const savedHidden = localStorage.getItem("memory_wall_hidden_ids");
       if (savedHidden) hiddenIds = new Set(JSON.parse(savedHidden));
-      const savedCode = localStorage.getItem("memory_wall_passcode");
+      const savedCode = localStorage.getItem("memory_wall_passcode_v2");
       if (savedCode && /^\d{4}$/.test(savedCode)) passcode = savedCode;
     } catch (e) {
       // Safe fallback when storage is restricted
@@ -776,7 +823,7 @@
         localStorage.setItem("memory_wall_favs", JSON.stringify(Array.from(favorites)));
         localStorage.setItem("memory_wall_custom_notes_v2", JSON.stringify(customNotes));
         localStorage.setItem("memory_wall_hidden_ids", JSON.stringify(Array.from(hiddenIds)));
-        localStorage.setItem("memory_wall_passcode", passcode);
+        localStorage.setItem("memory_wall_passcode_v2", passcode);
       } catch (e) {
         // Ignore storage errors
       }
@@ -1265,7 +1312,15 @@
       try {
         const res = await fetch(url);
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
+        const raw = await res.json();
+        let data = raw;
+        if (raw && !Array.isArray(raw) && Array.isArray(raw.photos)) {
+          data = raw.photos;
+          if (raw.passcode && /^\d{4}$/.test(String(raw.passcode))) {
+            passcode = String(raw.passcode);
+            persistState();
+          }
+        }
         if (!Array.isArray(data)) {
           throw new Error("Unexpected response format");
         }
@@ -1342,15 +1397,62 @@
       if (e.target === deleteConfirmModal) closeDeleteModal();
     });
 
-    document.getElementById("confirmDeleteBtn").addEventListener("click", () => {
+    document.getElementById("confirmDeleteBtn").addEventListener("click", async () => {
       if (!pendingDeleteId) return;
-      hiddenIds.add(pendingDeleteId);
-      favorites.delete(pendingDeleteId);
+      const targetId = pendingDeleteId;
+      const confirmBtn = document.getElementById("confirmDeleteBtn");
+      const activeUrl = driveUrlInput.value.trim() || DEFAULT_DRIVE_URL;
+      const isDrivePhoto = !targetId.startsWith("m") && !targetId.startsWith("local_");
+
+      if (isDrivePhoto && activeUrl.startsWith("https://")) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Moving to Trash...";
+        try {
+          const res = await fetch(activeUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "trash_photo", fileId: targetId, passcode: passcode })
+          });
+          const out = await res.json();
+          if (out && out.ok) {
+            photos = photos.filter((p) => p.id !== targetId);
+            favorites.delete(targetId);
+            persistState();
+            closeDeleteModal();
+            closeLightbox();
+            renderWall();
+            showToast("Moved to Google Drive Trash for all devices 🗑️");
+          } else {
+            hiddenIds.add(targetId);
+            favorites.delete(targetId);
+            persistState();
+            closeDeleteModal();
+            closeLightbox();
+            renderWall();
+            showToast((out && out.error) ? out.error : "Removed locally — redeploy Apps Script for global Trash sync");
+          }
+        } catch (err) {
+          hiddenIds.add(targetId);
+          favorites.delete(targetId);
+          persistState();
+          closeDeleteModal();
+          closeLightbox();
+          renderWall();
+          showToast("Removed locally — redeploy Apps Script for global Trash sync");
+        } finally {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = "Yes, Remove";
+        }
+        return;
+      }
+
+      hiddenIds.add(targetId);
+      favorites.delete(targetId);
       persistState();
       closeDeleteModal();
       closeLightbox();
       renderWall();
-      showToast("Photo removed from wall (restore anytime in Connect Drive)");
+      showToast("Photo removed from wall");
     });
 
     document.getElementById("restoreHiddenBtn").addEventListener("click", () => {
@@ -1485,7 +1587,7 @@
         try { sessionStorage.setItem("memory_wall_unlocked", "1"); } catch (e) {}
         showToast("Welcome back ❤️");
       } else {
-        lockErrorMsg.textContent = "Wrong passcode! Try again";
+        lockErrorMsg.textContent = "Wrong passcode! Please try again";
         passcodeInput.value = "";
         lockCard.classList.remove("shake-anim");
         void lockCard.offsetWidth;
@@ -1508,9 +1610,10 @@
       lockErrorMsg.textContent = "";
     });
 
-    document.getElementById("saveNewCodeBtn").addEventListener("click", () => {
+    document.getElementById("saveNewCodeBtn").addEventListener("click", async () => {
       const oldVal = oldCodeInput.value.trim();
       const newVal = newCodeInput.value.trim();
+      const saveBtn = document.getElementById("saveNewCodeBtn");
       if (oldVal !== passcode) {
         lockErrorMsg.textContent = "Current passcode doesn't match";
         return;
@@ -1519,13 +1622,41 @@
         lockErrorMsg.textContent = "New passcode must be 4 digits";
         return;
       }
+      const activeUrl = driveUrlInput.value.trim() || DEFAULT_DRIVE_URL;
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Syncing globally...";
+      let syncedGlobally = false;
+      try {
+        if (activeUrl.startsWith("https://")) {
+          const res = await fetch(activeUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "change_passcode", oldCode: oldVal, newCode: newVal })
+          });
+          const out = await res.json();
+          if (out && out.ok) {
+            syncedGlobally = true;
+          } else if (out && out.error) {
+            lockErrorMsg.textContent = out.error;
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save New Passcode";
+            return;
+          }
+        }
+      } catch (err) {
+        // Fallback to local update if Apps Script isn't redeployed yet
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save New Passcode";
+      }
+
       passcode = newVal;
       persistState();
       oldCodeInput.value = "";
       newCodeInput.value = "";
       changeCodeBox.classList.add("hidden");
       lockErrorMsg.textContent = "";
-      showToast("Passcode updated 🔒");
+      showToast(syncedGlobally ? "Passcode updated for ALL devices 🔒" : "Passcode saved locally — redeploy Apps Script for global sync");
     });
 
     // Check if already unlocked in this session
