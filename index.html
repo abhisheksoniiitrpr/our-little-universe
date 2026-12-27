@@ -606,7 +606,7 @@
           Change 4-digit passcode
         </button>
         <div id="changeCodeBox" class="hidden mt-3 space-y-2 text-left">
-          <input id="oldCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="Current code (default 1402)" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
+          <input id="oldCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="Current code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
           <input id="newCodeInput" type="password" maxlength="4" inputmode="numeric" placeholder="New 4-digit code" class="w-full px-3 py-1.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white focus:outline-none focus:border-pink-400" />
           <button id="saveNewCodeBtn" class="w-full py-1.5 rounded-xl bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/30 text-xs font-medium text-pink-200 transition">
             Save New Passcode
@@ -747,7 +747,7 @@
     let currentLayout = "mosaic";
     let lightboxIdx = -1;
     let slideshowTimer = null;
-    let passcode = "1402";
+    let passcode = "2007";
     let hiddenIds = new Set();
     let searchQuery = "";
     let pendingDeleteId = null;
@@ -1485,7 +1485,7 @@
         try { sessionStorage.setItem("memory_wall_unlocked", "1"); } catch (e) {}
         showToast("Welcome back ❤️");
       } else {
-        lockErrorMsg.textContent = "Wrong passcode! Try again (default: 1402)";
+        lockErrorMsg.textContent = "Wrong passcode! Try again";
         passcodeInput.value = "";
         lockCard.classList.remove("shake-anim");
         void lockCard.offsetWidth;
